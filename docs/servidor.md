@@ -5,9 +5,9 @@ Ambiente único do Z-Barber: o n8n roda 24h num servidor, o time colabora pelo G
 ## Arquitetura
 
 ```
-Cliente (WhatsApp) -> Meta -> https://bot.<domínio>/webhook/whatsapp ─┐
-                                                                     ├─ túnel Cloudflare -> servidor (n8n)
-Time -> https://n8n.<domínio>  (login pelo Cloudflare Access) ───────┘
+Cliente (WhatsApp) -> Meta -> https://zebarber-bot.meuplayer.app.br/webhook/whatsapp ─┐
+                                                                                     ├─ túnel Cloudflare -> servidor (n8n)
+Time -> https://zebarber-n8n.meuplayer.app.br  (login pelo Cloudflare Access) ───────┘
 
 GitHub: Pull Request -> merge na main -> deploy automático -> servidor roda scripts/servidor/atualizar.sh
 ```
@@ -15,7 +15,7 @@ GitHub: Pull Request -> merge na main -> deploy automático -> servidor roda scr
 | Peça | Função | Custo |
 |---|---|---|
 | Servidor (Hetzner, Ubuntu 24.04) | Roda n8n e túnel em Docker | ~R$ 30/mês |
-| Domínio (registro.br) | Endereço fixo para o webhook e para o editor | ~R$ 40/ano |
+| Subdomínios de `meuplayer.app.br` (já na Cloudflare) | Endereço fixo para o webhook e para o editor | Sem custo extra |
 | Cloudflare Tunnel (named) | Liga o domínio ao servidor sem abrir porta nenhuma | Grátis |
 | Cloudflare Access | Só e-mails autorizados abrem o editor do n8n | Grátis até 50 pessoas |
 | n8n Community | Executa o bot | Grátis |
@@ -47,26 +47,29 @@ GitHub: Pull Request -> merge na main -> deploy automático -> servidor roda scr
 
 ### Contas (dono: e-mail do projeto)
 
-- [ ] 1. Criar o e-mail do projeto e ativar a verificação em duas etapas
-- [ ] 2. Comprar o domínio no registro.br (`zebarber.com.br` já tem dono; `zebarberbot.com.br` estava livre em 18/11/2026)
-- [ ] 3. Criar a conta na Cloudflare, adicionar o domínio e trocar os servidores DNS no registro.br para os da Cloudflare
+- [x] 1. E-mail do projeto criado: `contatozebarber@gmail.com` (ativar a verificação em duas etapas)
+- [x] 2. Domínio: usar subdomínios do `meuplayer.app.br`, que já está na Cloudflare. Sem compra
+  - `zebarber-bot.meuplayer.app.br` → webhook da Meta
+  - `zebarber-n8n.meuplayer.app.br` → editor do n8n
+  - Um nível só (`zebarber-bot.`, e não `bot.zebarber.`): o certificado HTTPS gratuito da Cloudflare cobre só um nível de subdomínio
+- [ ] 3. Na conta da Cloudflare que tem o `meuplayer.app.br`, dar acesso ao e-mail do projeto (Manage Account → Members), para o túnel não depender de uma conta pessoal
 - [ ] 4. Criar a conta na Hetzner e um servidor CX22, Ubuntu 24.04, com a chave SSH pública de quem vai administrar
 
 ### Servidor
 
 - [ ] 5. `ssh root@<ip>` e rodar `bash preparar.sh` (baixado do repositório)
-- [ ] 6. Como `zebarber`, criar `/opt/zebarber/.env` a partir do `.env.example`: nova `N8N_ENCRYPTION_KEY`, novo `WHATSAPP_VERIFY_TOKEN`, `N8N_WEBHOOK_URL=https://bot.<domínio>/`, `N8N_EDITOR_HOST`, `N8N_EDITOR_URL`, `CLOUDFLARE_TUNNEL_TOKEN`
-- [ ] 7. Na Cloudflare (Zero Trust → Networks → Tunnels): criar o túnel, copiar o token para o `.env` e cadastrar dois endereços, ambos apontando para `http://n8n:5678`:
-  - `bot.<domínio>` com path `webhook/*`
-  - `n8n.<domínio>` sem path, protegido por uma aplicação no Cloudflare Access com a lista de e-mails do time
+- [ ] 6. Como `zebarber`, criar `/opt/zebarber/.env` a partir do `.env.example`: nova `N8N_ENCRYPTION_KEY`, novo `WHATSAPP_VERIFY_TOKEN`, `N8N_WEBHOOK_URL=https://zebarber-bot.meuplayer.app.br/`, `N8N_EDITOR_HOST=zebarber-n8n.meuplayer.app.br`, `N8N_EDITOR_URL=https://zebarber-n8n.meuplayer.app.br/`, `CLOUDFLARE_TUNNEL_TOKEN`
+- [ ] 7. Na Cloudflare (Zero Trust → Networks → Tunnels): criar o túnel, copiar o token para o `.env` e cadastrar dois endereços (Public hostnames), ambos apontando para `http://n8n:5678`. Não é Pages nem Workers:
+  - `zebarber-bot.meuplayer.app.br` com path `webhook/*`
+  - `zebarber-n8n.meuplayer.app.br` sem path, protegido por uma aplicação no Cloudflare Access com a lista de e-mails do time
 - [ ] 8. Subir: `docker compose -f docker-compose.yml -f docker-compose.servidor.yml --profile named up -d`
-- [ ] 9. Abrir `https://n8n.<domínio>`, criar o usuário dono com o e-mail do projeto e convidar o time
+- [ ] 9. Abrir `https://zebarber-n8n.meuplayer.app.br`, criar o usuário dono com o e-mail do projeto e convidar o time
 - [ ] 10. Criar a credencial Header Auth com o token do usuário do sistema da Meta
 - [ ] 11. `./scripts/servidor/atualizar.sh` (importa e publica o roteador)
 
 ### Meta
 
-- [ ] 12. Webhook: URL `https://bot.<domínio>/webhook/whatsapp` + o novo token de verificação → Verificar e salvar
+- [ ] 12. Webhook: URL `https://zebarber-bot.meuplayer.app.br/webhook/whatsapp` + o novo token de verificação → Verificar e salvar
 - [ ] 13. Testar: "oi" para +55 21 99459-0830
 - [ ] 14. Desligar o n8n do computador da Maria (`docker compose --profile quick down`), que deixa de receber mensagens
 
@@ -88,3 +91,4 @@ GitHub: Pull Request -> merge na main -> deploy automático -> servidor roda scr
 | 18/11/2026 | Branch `infra/servidor` criada a partir da `main`. O roteador (menu e agendamento) não tinha entrado no merge do PR #1 e foi trazido para esta branch |
 | 18/11/2026 | Criados os arquivos acima. `.env.example` ganhou `WHATSAPP_VERIFY_TOKEN`, `N8N_EDITOR_HOST` e `N8N_EDITOR_URL`. Versões das imagens conferidas no Docker Hub |
 | 18/11/2026 | Testes: sintaxe dos três scripts bash, quebra de linha LF, e a etapa do `atualizar.sh` que injeta token e credencial, rodada no n8n local sem importar nada |
+| 18/11/2026 | E-mail do projeto criado (`contatozebarber@gmail.com`). Decidido usar subdomínios do `meuplayer.app.br` em vez de comprar domínio. Conferido que o domínio usa os nameservers da Cloudflare e que os dois subdomínios estavam livres |
