@@ -1,0 +1,43 @@
+# Deploy automático: quando algo entra na main, o GitHub entra no servidor por SSH
+# e roda scripts/servidor/atualizar.sh.
+#
+# Segredos necessários (Settings -> Secrets and variables -> Actions):
+#   SERVIDOR_HOST         IP do servidor
+#   SERVIDOR_CHAVE_SSH    chave privada SSH exclusiva do deploy (a pública fica no servidor)
+#   SERVIDOR_KNOWN_HOSTS  saída de: ssh-keyscan -t ed25519 <ip-do-servidor>
+
+name: Deploy no servidor
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "workflows/**"
+      - "scripts/servidor/**"
+      - "docker-compose*.yml"
+  workflow_dispatch: {}
+
+concurrency:
+  group: deploy-servidor
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Atualizar o servidor
+        env:
+          HOST: ${{ secrets.SERVIDOR_HOST }}
+          CHAVE: ${{ secrets.SERVIDOR_CHAVE_SSH }}
+          KNOWN_HOSTS: ${{ secrets.SERVIDOR_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$CHAVE" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o StrictHostKeyChecking=yes "zebarber@$HOST" \
+            'cd /opt/zebarber && git fetch -q origin main && git reset -q --hard origin/main && ./scripts/servidor/atualizar.sh'

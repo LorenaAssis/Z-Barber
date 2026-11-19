@@ -1,0 +1,35 @@
+# Complemento do docker-compose.yml para o servidor compartilhado.
+# Uso no servidor:
+#   docker compose -f docker-compose.yml -f docker-compose.servidor.yml --profile named up -d
+# O túnel "named" publica dois endereços (configurados no painel da Cloudflare):
+#   N8N_EDITOR_URL  -> editor do n8n, protegido pelo Cloudflare Access
+#   N8N_WEBHOOK_URL -> só o caminho /webhook/*, que a Meta chama
+
+services:
+  n8n:
+    # Versão fixa: atualizar de propósito, testando antes, e não a cada reinício.
+    image: docker.n8n.io/n8nio/n8n:2.47.4
+    environment:
+      - N8N_HOST=${N8N_EDITOR_HOST}
+      - N8N_PROTOCOL=https
+      - N8N_EDITOR_BASE_URL=${N8N_EDITOR_URL}
+      - N8N_SECURE_COOKIE=true
+      # Histórico de execuções: guarda 14 dias e apaga o resto, para o disco não encher.
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=336
+      # Recursos que não são usados e que abririam conexões ou portas extras.
+      - N8N_TEMPLATES_ENABLED=false
+      - N8N_HIRING_BANNER_ENABLED=false
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.0
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
